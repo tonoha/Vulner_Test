@@ -1,0 +1,58 @@
+package demo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+
+@SpringBootApplication
+public class XssDemoApp {
+  public static void main(String[] args) {
+    SpringApplication.run(XssDemoApp.class, args);
+  }
+}
+
+@RestController
+@RequestMapping("/test")
+class XssController {
+
+  // Reflected XSS #1: прямой возврат @RequestParam
+  // Пример: /test/echo?q=<script>alert(1)</script>
+  @GetMapping("/echo")
+  public String echo(@RequestParam(name = "q", required = false, defaultValue = "") String q) {
+    return q; // ❌ уязвимо
+  }
+
+  // Reflected XSS #2: тело ответа через ResponseEntity
+  // Пример: /test/echo2?q=<img src=x onerror=alert(1)>
+  @GetMapping("/echo2")
+  public ResponseEntity<String> echo2(@RequestParam("q") String q) {
+    return ResponseEntity.ok(q); // ❌ уязвимо
+  }
+
+  // Reflected XSS #3: прямая запись в HttpServletResponse
+  // Пример: /test/echo3?q=%3Csvg%20onload%3Dalert(1)%3E
+  @GetMapping("/echo3")
+  public void echo3(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+    String input = req.getParameter("q"); // источник
+    resp.setContentType("text/html");
+    resp.getWriter().print(input); // ❌ уязвимо
+  }
+
+  // Reflected XSS #4: PathVariable без экранирования
+  // Пример: /test/item/<script>alert(1)</script>
+  @GetMapping("/item/{id}")
+  public String item(@PathVariable("id") String id) {
+    return "<div>" + id + "</div>"; // ❌ уязвимо
+  }
+
+  // Reflected XSS #5: заголовок запроса в ответе
+  // Пример: curl -H "X-Name: <b onclick=alert(1)>x</b>" http://localhost:8080/test/hdr
+  @GetMapping("/hdr")
+  public String hdr(@RequestHeader(value = "X-Name", required = false, defaultValue = "") String name) {
+    return "Hello, " + name; // ❌ уязвимо
+  }
+}
